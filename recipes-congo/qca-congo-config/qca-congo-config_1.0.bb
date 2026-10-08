@@ -6,6 +6,7 @@ PR = "r0"
 
 SRC_URI = " \
     file://WCNSS_qcom_cfg.ini \
+    file://performance_configs_congo.sh \
 "
 
 S = "${WORKDIR}"
@@ -17,10 +18,15 @@ do_install() {
     install -d ${D}/lib/firmware/wlan/qca_cld/fig_v2
     install -m 0644 ${WORKDIR}/WCNSS_qcom_cfg.ini \
         ${D}/lib/firmware/wlan/qca_cld/fig_v2/WCNSS_qcom_cfg.ini
+
+    install -d ${D}/lib
+    install -m 0755 ${WORKDIR}/performance_configs_congo.sh \
+        ${D}/lib/performance_configs_congo.sh
 }
 
 FILES:${PN} = " \
     /lib/firmware/wlan/qca_cld/fig_v2/WCNSS_qcom_cfg.ini \
+    /lib/performance_configs_congo.sh \
 "
 
 # Pre-built binaries — suppress OE QA strip/run-time checks.
