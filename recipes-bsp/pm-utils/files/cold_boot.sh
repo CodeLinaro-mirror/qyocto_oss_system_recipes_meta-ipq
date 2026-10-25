@@ -25,12 +25,12 @@ check_temp()
   for i in `seq 0 1 11`; do
     temp=$(cat /sys/devices/virtual/thermal/thermal_zone$i/temp)
     echo "Thermal_zone$i = $temp" > /dev/console 2>&1
-#    if [ $temp -lt $1 ]
-#    then
-#      echo "Thermal_zone$i is below threshold $1C" > /dev/console 2>&1
-#      retval=0
-#      return
-#    fi
+    if [ $temp -lt $1 ]
+    then
+      echo "Thermal_zone$i is below threshold $1C" > /dev/console 2>&1
+      retval=0
+      return
+    fi
   done
   retval=1
 }
