@@ -1135,8 +1135,8 @@ ipq5332_battery_power()
 		rmmod usb_f_qdss
 		rmmod dwc3
 		rmmod dwc3_qcom
-		rmmod phy-qca-uniphy.ko
-		rmmod phy-qca-m31.ko
+		rmmod phy-qca-uniphy
+		rmmod phy-qca-m31
 	fi
 	sleep 2
 
@@ -1285,6 +1285,184 @@ ipq5424_battery_power()
 
 }
 
+ipq5210_ac_power()
+{
+	echo "Entering AC-Power Mode"
+	/etc/init.d/powerctl restart
+
+	# PCIe Power-UP Sequence
+	sleep 1
+	if [ -f /sys/bus/pci/rcrescan ]; then
+		echo 1 > /sys/bus/pci/rcrescan
+	else
+		echo 1 > /sys/bus/pci/rescan
+	fi
+	sleep 2
+
+	# USB Power-UP Sequence
+	if [ -e /lib/modules/$(uname -r)/kernel/drivers/usb/dwc3/dwc3-qcom.ko ]; then
+		modprobe phy-qcom-qusb2
+		modprobe dwc3-qcom
+		modprobe dwc3
+		modprobe usb_f_qdss
+	fi
+
+	if [ -d /config/usb_gadget/g1 ]; then
+		echo "8a00000.dwc3" > /config/usb_gadget/g1/UDC
+	fi
+
+	/etc/utopia/service.d/service_lan.sh lan-start
+	wifi_load.sh load
+
+	local emmcblock="$(find_mmc_part "rootfs")"
+	if [ -z "$emmcblock" ]; then
+		for sd_drvname in $(cat /tmp/sysinfo/sd_drvname); do
+			echo $sd_drvname > /sys/bus/platform/drivers/sdhci_msm/bind
+		done
+	fi
+
+	sleep 1
+	exit 0
+}
+
+ipq5210_battery_power()
+{
+	echo "Entering Battery Mode..."
+	wifi_load.sh unload
+
+	# PCIe Power-Down Sequence
+	if [ -f /sys/bus/pci/rcremove ]; then
+		echo 1 > /sys/bus/pci/rcremove
+	else
+		for i in `ls /sys/bus/pci/devices/`; do
+			echo 1 > /sys/bus/pci/devices/${i}/remove
+		done
+	fi
+	sleep 1
+
+	partition=`cat /proc/partitions | awk -F " " '{print $4}'`
+	for entry in $partition; do
+		sd_entry=$(echo $entry | head -c 2)
+		if [ "$sd_entry" = "sd" ]; then
+			[ -f /sys/block/$entry/device/delete ] && echo 1 > /sys/block/$entry/device/delete
+		fi
+	done
+
+	# USB Power-down Sequence
+	if [ -d /config/usb_gadget/g1 ]; then
+		echo "" > /config/usb_gadget/g1/UDC
+	fi
+	if [ -d /sys/module/dwc3_qcom ]; then
+		rmmod usb_f_qdss
+		rmmod dwc3
+		rmmod dwc3_qcom
+		rmmod phy_qcom_qusb2
+	fi
+	sleep 2
+
+	local emmcblock="$(find_mmc_part "rootfs")"
+	if [ -z "$emmcblock" ]; then
+		rm /tmp/sysinfo/sd_drvname
+		if [ -d /sys/block/mmcblk0 ]; then
+			sd_drvname=`readlink /sys/block/mmcblk0 | grep -o "[0-9]*.sdhci[^/]*"`
+			echo "$sd_drvname" >> /tmp/sysinfo/sd_drvname
+			echo $sd_drvname >> /sys/bus/platform/drivers/sdhci_msm/unbind
+		fi
+	fi
+
+	/etc/utopia/service.d/service_lan.sh lan-stop
+	echo "powersave" > /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
+}
+
+ipq9650_ac_power()
+{
+	echo "Entering AC-Power Mode"
+	/etc/init.d/powerctl restart
+
+	# PCIe Power-UP Sequence
+	sleep 1
+	if [ -f /sys/bus/pci/rcrescan ]; then
+		echo 1 > /sys/bus/pci/rcrescan
+	else
+		echo 1 > /sys/bus/pci/rescan
+	fi
+	sleep 2
+
+	# USB Power-UP Sequence
+	if [ -e /lib/modules/$(uname -r)/kernel/drivers/usb/dwc3/dwc3-qcom.ko ]; then
+		modprobe phy-qcom-usb-femto-hs
+		modprobe phy-qcom-qmp-usb
+		modprobe dwc3-qcom
+		modprobe dwc3
+	fi
+
+	if [ -d /config/usb_gadget/g1 ]; then
+		echo "8a00000.dwc3" > /config/usb_gadget/g1/UDC
+	fi
+
+	/etc/utopia/service.d/service_lan.sh lan-start
+	wifi_load.sh load
+
+	local emmcblock="$(find_mmc_part "rootfs")"
+	if [ -z "$emmcblock" ]; then
+		for sd_drvname in $(cat /tmp/sysinfo/sd_drvname); do
+			echo $sd_drvname > /sys/bus/platform/drivers/sdhci_msm/bind
+		done
+	fi
+
+	sleep 1
+	exit 0
+}
+
+ipq9650_battery_power()
+{
+	echo "Entering Battery Mode..."
+	wifi_load.sh unload
+
+	# PCIe Power-Down Sequence
+	if [ -f /sys/bus/pci/rcremove ]; then
+		echo 1 > /sys/bus/pci/rcremove
+	else
+		for i in `ls /sys/bus/pci/devices/`; do
+			echo 1 > /sys/bus/pci/devices/${i}/remove
+		done
+	fi
+	sleep 1
+
+	partition=`cat /proc/partitions | awk -F " " '{print $4}'`
+	for entry in $partition; do
+		sd_entry=$(echo $entry | head -c 2)
+		if [ "$sd_entry" = "sd" ]; then
+			[ -f /sys/block/$entry/device/delete ] && echo 1 > /sys/block/$entry/device/delete
+		fi
+	done
+
+	# USB Power-down Sequence
+	if [ -d /config/usb_gadget/g1 ]; then
+		echo "" > /config/usb_gadget/g1/UDC
+	fi
+	if [ -d /sys/module/dwc3_qcom ]; then
+		rmmod dwc3
+		rmmod dwc3_qcom
+		rmmod phy-qcom-usb-femto-hs
+		rmmod phy-qcom-qmp-usb
+	fi
+	sleep 2
+
+	local emmcblock="$(find_mmc_part "rootfs")"
+	if [ -z "$emmcblock" ]; then
+		rm /tmp/sysinfo/sd_drvname
+		if [ -d /sys/block/mmcblk0 ]; then
+			sd_drvname=`readlink /sys/block/mmcblk0 | grep -o "[0-9]*.sdhci[^/]*"`
+			echo "$sd_drvname" >> /tmp/sysinfo/sd_drvname
+			echo $sd_drvname >> /sys/bus/platform/drivers/sdhci_msm/unbind
+		fi
+	fi
+
+	/etc/utopia/service.d/service_lan.sh lan-stop
+	echo "powersave" > /sys/devices/system/cpu/cpu4/cpufreq/scaling_governor
+}
+
 board=$(ipq_board_name)
 case "$1" in
 	false)
@@ -1303,6 +1481,10 @@ case "$1" in
 			ipq5332_ac_power ;;
 		qcom,ipq5424*)
 			ipq5424_ac_power ;;
+		qcom,ipq5210* | ipq5210-*)
+			ipq5210_ac_power ;;
+		qcom,ipq9650* | ipq9650-*)
+			ipq9650_ac_power ;;
 		esac ;;
 	true)
 		case "$board" in
@@ -1320,5 +1502,9 @@ case "$1" in
 			ipq5332_battery_power ;;
 		qcom,ipq5424*)
 			ipq5424_battery_power ;;
+		qcom,ipq5210* | ipq5210-*)
+			ipq5210_battery_power ;;
+		qcom,ipq9650* | ipq9650-*)
+			ipq9650_battery_power ;;
 		esac ;;
 esac

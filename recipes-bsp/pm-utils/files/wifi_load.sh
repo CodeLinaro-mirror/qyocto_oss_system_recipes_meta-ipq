@@ -13,6 +13,32 @@ type ipq_board_name &>/dev/null  || ipq_board_name() {
 	echo "$board"
 }
 
+insmod_ath12k_wifi6()
+{
+	for pci_dev in /sys/bus/pci/devices/*; do
+		[ -d "$pci_dev" ] || continue
+
+		ID=$(cat "$pci_dev/device" 2>/dev/null) || continue
+		if [ "xx${ID}" = "xx0x1104" ]; then
+			modprobe ath12k_wifi6
+			break
+		fi
+	done
+}
+
+insmod_ath12k_wifi8()
+{
+	for pci_dev in /sys/bus/pci/devices/*; do
+		[ -d "$pci_dev" ] || continue
+
+		ID=$(cat "$pci_dev/device" 2>/dev/null) || continue
+		if [ "xx${ID}" = "xx0x1113" ] || [ "xx${ID}" = "xx0x1114" ]; then
+			modprobe ath12k_wifi8
+			break
+		fi
+	done
+}
+
 ipq_wifi_load()
 {
 	if [ -f /lib/modules/$(uname -r)/ath11k.ko ]; then
@@ -22,11 +48,13 @@ ipq_wifi_load()
 		if [ -f /lib/modules/$(uname -r)/ath12k.ko ]; then
 			modprobe ath12k
 
-			#check new modules are present and insmod it
-			if [ -f /lib/modules/$(uname -r)/ath12k_wifi7.ko ]; then
-				modprobe qca-wifi-nss-plugins
+			#check new modules are present and modprobe it
+			if ls /lib/modules/$(uname -r)/ath12k_wifi*.ko >/dev/null 2>&1; then
 				modprobe ath12k_wifi7
-				if [ "$(ls -1 /sys/kernel/debug/ath11k/ | wc -l)" -gt 0 ]; then
+				insmod_ath12k_wifi8
+				insmod_ath12k_wifi6
+				modprobe qca-wifi-nss-plugins
+				if [ "$(ls -1 /sys/kernel/debug/ath11k/ 2>/dev/null | wc -l)" -gt 0 ]; then
 					#wait for two phy entries
 					while [ "$(iw dev | grep -c '^phy')" -lt 2 ]; do
 						sleep 1
@@ -44,11 +72,13 @@ ipq_wifi_load()
 	elif [ -f /lib/modules/$(uname -r)/ath12k.ko ]; then
 		modprobe ath12k
 
-		#check new modules are present and insmod it
-		if [ -f /lib/modules/$(uname -r)/ath12k_wifi7.ko ]; then
-			modprobe qca-wifi-nss-plugins
+		#check new modules are present and modprobe it
+		if ls /lib/modules/$(uname -r)/ath12k_wifi*.ko >/dev/null 2>&1; then
 			modprobe ath12k_wifi7
-			if [ "$(ls -1 /sys/kernel/debug/ath11k/ | wc -l)" -gt 0 ]; then
+			insmod_ath12k_wifi8
+			insmod_ath12k_wifi6
+			modprobe qca-wifi-nss-plugins
+			if [ "$(ls -1 /sys/kernel/debug/ath11k/ 2>/dev/null | wc -l)" -gt 0 ]; then
 				#wait for two phy entries
 				while [ "$(iw dev | grep -c '^phy')" -lt 2 ]; do
 					sleep 1
@@ -76,20 +106,32 @@ ipq_wifi_unload()
 		rmmod ath11k_pci
 		rmmod ath11k
 		if [ $(lsmod | grep ath12k | wc -l) -gt 0 ]; then
+			rmmod qca-wifi-nss-plugins
 			#check new modules are present and rmmod it
+			if [ $(lsmod | grep ath12k_wifi8 | wc -l) -gt 0 ]; then
+				rmmod ath12k_wifi8
+			fi
 			if [ $(lsmod | grep ath12k_wifi7 | wc -l) -gt 0 ]; then
 				rmmod ath12k_wifi7
-				rmmod qca-wifi-nss-plugins
+			fi
+			if [ $(lsmod | grep ath12k_wifi6 | wc -l) -gt 0 ]; then
+				rmmod ath12k_wifi6
 			fi
 			rmmod ath12k
 		fi
 	elif [ $(lsmod | grep ath12k | wc -l) -gt 0 ]; then
 		/etc/utopia/service.d/service_wlan.sh wlan-stop
 		sleep 2
+		rmmod qca-wifi-nss-plugins
 		#check new modules are present and rmmod it
-		if [  $(lsmod | grep ath12k_wifi7 | wc -l) -gt 0 ]; then
+		if [ $(lsmod | grep ath12k_wifi8 | wc -l) -gt 0 ]; then
+			rmmod ath12k_wifi8
+		fi
+		if [ $(lsmod | grep ath12k_wifi7 | wc -l) -gt 0 ]; then
 			rmmod ath12k_wifi7
-			rmmod qca-wifi-nss-plugins
+		fi
+		if [ $(lsmod | grep ath12k_wifi6 | wc -l) -gt 0 ]; then
+			rmmod ath12k_wifi6
 		fi
 		rmmod ath12k
 	else
@@ -107,17 +149,17 @@ board=$(ipq_board_name)
 case "$1" in
 	load)
 		case "$board" in
-		ap-al* | db-al* | ap-mi* | db-mi* | ipq5424*)
+		ap-al* | db-al* | ap-mi* | db-mi* | ipq5424* | ipq5210* | ipq9650* | *ipq5210* | *ipq9650* | *-hm* | *-ju*)
 			ipq_wifi_load ;;
 		esac ;;
 	unload)
 		case "$board" in
-		ap-al* | db-al* | ap-mi* | db-mi* | ipq5424*)
+		ap-al* | db-al* | ap-mi* | db-mi* | ipq5424* | ipq5210* | ipq9650* | *ipq5210* | *ipq9650* | *-hm* | *-ju*)
 			ipq_wifi_unload ;;
 		esac ;;
 	reload)
 		case "$board" in
-		ap-al* | db-al* | ap-mi* | db-mi* | ipq5424*)
+		ap-al* | db-al* | ap-mi* | db-mi* | ipq5424* | ipq5210* | ipq9650* | *ipq5210* | *ipq9650* | *-hm* | *-ju*)
 			ipq_wifi_reload ;;
 		esac ;;
 esac
