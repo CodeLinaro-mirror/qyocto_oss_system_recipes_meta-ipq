@@ -4793,6 +4793,7 @@ CONFIG_QTI_HW_KEY=y
 CONFIG_QCOM_TMEL_LOG=y
 # CONFIG_QCOM_QDSS_BRIDGE is not set
 # CONFIG_QCOM_CDSP_POWER is not set
+# CONFIG_QCOM_Q6V5_IPQ_CDSP is not set
 # CONFIG_QCOM_TMELCOM is not set
 # CONFIG_QCOM_TMELCOM_QMI is not set
 # end of Qualcomm SoC drivers
