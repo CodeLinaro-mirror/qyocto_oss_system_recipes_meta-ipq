@@ -1,7 +1,7 @@
 
 
 KERNEL_MODULE_AUTOLOAD += "dwc3"
-module_autoload_dwc3 = "usbcore usb-common dwc3 phy-qca-baldur phy-qca-uniphy dwc3-ipq40xx dwc3-qcom phy-qcom-qusb2 "
+module_autoload_dwc3 = "usbcore usb-common dwc3 phy-qca-baldur phy-qca-uniphy dwc3-ipq40xx dwc3-qcom phy-qcom-qusb2 phy-qcom-usb-femto-hs phy-qcom-qmp-usb "
 
 KERNEL_MODULE_AUTOLOAD += "usb-storage"
 module_autoload_usb-storage = "usb-storage sd_mod scsi_mod"
