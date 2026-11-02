@@ -1,1 +1,1 @@
-SUBSYSTEM=="devcoredump",ENV{ACTION}=="add", RUN+="/bin/sh /lib/wifi/00-q6dump"
+SUBSYSTEM=="devcoredump",ENV{ACTION}=="add", RUN+="/bin/systemctl --no-block start q6dump@%k.service"
