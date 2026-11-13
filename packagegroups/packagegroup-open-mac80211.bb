@@ -9,7 +9,6 @@ inherit packagegroup
 RDEPENDS:${PN} = " \
 	open-mac80211 \
 	wififw-mount \
-	initoverlay \
 	ipq-boot \
 	qca-ath11k-fwtest \
 	qca-athdiag \
