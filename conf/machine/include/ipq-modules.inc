@@ -33,6 +33,9 @@ module_autoload_cfg80211 = "cfg80211"
 KERNEL_MODULE_AUTOLOAD += "phy-qca-m31"
 module_autoload_phy-qca-m31 = "phy-qca-m31"
 
+KERNEL_MODULE_AUTOLOAD += "zram"
+module_autoload_zram = "zram"
+
 # net/netfilter kernel loadable modules
 KERNEL_MODULE_AUTOLOAD += "ip_tables iptable_filter iptable_mangle iptable_raw xt_nat nf_log_ipv4"
 KERNEL_MODULE_AUTOLOAD += "bootconfig libcomposite uas usb_f_diag g_diag  diagchar"
