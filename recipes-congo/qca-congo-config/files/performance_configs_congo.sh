@@ -38,3 +38,6 @@ dmesg -n 1
 
 #Offload checksum calculation
 [ -e /sys/class/net/wlan0 ] && ethtool -K wlan0 tx on
+
+#Unload qca-nss-fls to save SFE CPU cycles
+grep -q '^qca_nss_fls ' /proc/modules && rmmod qca_nss_fls
