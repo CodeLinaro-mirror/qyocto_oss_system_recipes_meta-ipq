@@ -100,6 +100,21 @@ find_device_tree() {
        echo "$(basename $(find ${B}/arch/${KARCH}/boot/dts/${DTB_PATH} -name $1.dtb) 2>/dev/null)"
 }
 
+# Only RDP DTBs are packed into the shared multi fit image for these SOCs to
+# reduce its size; DB boards still get their own standalone fit-<dts>.itb
+# (already generated unconditionally below) and are skipped here.
+skip_db_in_multi_fit() {
+	d=$1
+	case "${SOC_TYPE}" in
+	ipq53xx|ipq53xx_64|ipq54xx|ipq54xx_64|ipq95xx|ipq95xx_64)
+		case "$d" in
+		*-db-*) return 0 ;;
+		esac
+		;;
+	esac
+	return 1
+}
+
 generate_its() {
 
 	for d in ${KERNEL_DEVICETREE}; do
@@ -112,6 +127,9 @@ generate_its() {
 	cp ${B}/../fit/multi.its.in ${B}/../fit/multi.its
 	i=0
 	for d in ${KERNEL_DEVICETREE}; do
+		if skip_db_in_multi_fit "$d"; then
+			continue
+		fi
 		if [ ! -e "$d" ]; then
 			dts=$(find_device_tree "${d%.dtb}")
 			board_name=$(basename $dts .dtb | sed -e 's/^\([^-]*-\)\{1\}//g')
@@ -127,6 +145,9 @@ EOF
 
 	i=0
 	for d in ${KERNEL_DEVICETREE}; do
+		if skip_db_in_multi_fit "$d"; then
+			continue
+		fi
 		if [ ! -e "$d" ]; then
 			dts=$(find_device_tree "${d%.dtb}")
 			board_name=$(basename $dts .dtb | sed -e 's/^\([^-]*-\)\{1\}//g')
