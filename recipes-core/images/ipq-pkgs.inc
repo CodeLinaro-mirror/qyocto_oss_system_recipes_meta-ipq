@@ -22,8 +22,8 @@ SYSUPGRADE:ipq96xx_64 = "sysupgrade-helper sysupgrade"
 SYSUPGRADE:ipq96xx = "sysupgrade "
 
 FONTANA_PKG = "omci  omciibc  swacl-if  sw-hook  trex-drv gpon-server"
-FONTANA_PKG:ipq52xx = "gpon-server nss-pon-drv omci-pon"
-FONTANA_PKG:ipq52xx_64 = "gpon-server nss-pon-drv omci-pon"
+FONTANA_PKG:ipq52xx = "gpon-server nss-pon-drv util-ubus omci-pon"
+FONTANA_PKG:ipq52xx_64 = "gpon-server nss-pon-drv util-ubus omci-pon"
 
 RPROC_FW_MOUNT = ""
 RPROC_FW_MOUNT:ipq96xx_64 = "rproc-fw-mount qca-rfs-tftp"
