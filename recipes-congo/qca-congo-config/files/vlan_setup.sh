@@ -29,8 +29,10 @@
 #   route_down <vid>
 #   l2_up <vid> / l2_down <vid> bridged-only VLAN: no NAT, not routed out
 #   fw_up <vid> / fw_down <vid> INPUT accept DHCP + ICMP on br<vid>
+#   sap_up [vid] [gw]           SAP mode: bridge $TRUNK.<vid> + $SAP_IF in br<vid> (default 22, 192.168.51.1/24), RDK DHCP pool, firewall hook
+#   sap_down [vid]
 #   status | stop               stop = undo everything
-# Env: TRUNK(eth1) STA_IF(wlan0)   Runtime only.
+# Env: TRUNK(eth1) STA_IF(wlan0) SAP_IF(wlan1)   Runtime only (the DHCP pool/firewall hook are re-applied by sysevent until reboot).
 
 # ---- testbed constants (edit here if the lab addressing changes) ----
 VID=21                  # VLAN id used for the tagged test path
@@ -40,10 +42,16 @@ STA=192.168.20.213      # wlan0 (DUT): STA address on the RefAP LAN (DHCP lease)
 STA_NET=192.168.20.0/24 # RefAP LAN = on-link subnet behind wlan0 (RefAP + iperf3 server)
 LGW=192.168.1.1         # brlan0 (DUT): untagged LAN gateway
 SERVER=192.168.20.215   # iperf3 server
+SAP_VID=22              # SAP mode: VLAN id bridged with the SAP interface
+SAP_GW=192.168.51.1     # SAP mode: br22 address (DHCP gateway for the STAs on the SAP)
+SAP_START=192.168.51.100  # SAP mode: DHCP pool
+SAP_END=192.168.51.200
+SAP_LEASE=43200
 
 # ---- environment / state ----
 TRUNK=${TRUNK:-eth1}        # DUT wired port that carries untagged + tagged traffic from the PC
 STA_IF=${STA_IF:-wlan0}     # DUT Wi-Fi STA interface = uplink
+SAP_IF=${SAP_IF:-wlan1}     # DUT Wi-Fi SAP interface bridged with $TRUNK.<vid> in SAP mode (VLAN22_AP)
 RUN=/run/wifinet            # runtime state dir (root-only tmpfs, gone on reboot)
 VLANS=$RUN/vlans            # lines: "<vid> <gw>", the vlans this script has brought up; also tells down() it runs on the DUT
 # iptables INPUT accepts for a VLAN bridge, one "<proto> <match...>" per line (read by fw_up/fw_down)
@@ -156,6 +164,56 @@ l2_down() {
 	return 0
 }
 
+sap_up() {   # $1 vid (default $SAP_VID) $2 gw (default $SAP_GW): L2 bridge br<vid> = $TRUNK.<vid> + $SAP_IF, RDK dnsmasq pool, persistent INPUT accept. Idempotent
+	v=${1:-$SAP_VID}; g=${2:-$SAP_GW}; b=br$v; hook=/nvram/br${v}_fw_hook.sh
+	vlan_up $v $g || return 1
+	if have_if $SAP_IF; then
+		[ -d /sys/class/net/$b/brif/$SAP_IF ] || brctl addif $b $SAP_IF
+		ip link set $SAP_IF up
+	else
+		log "WARN: $SAP_IF missing - start the SAP first, then re-run sap_up"
+	fi
+	# RDK regenerates dnsmasq.conf from sysevent pools: register $b as extra pool $v so it survives the regeneration
+	p="$(sysevent get dhcp_server_current_pools)"
+	echo "$p" | grep -qx "$v" || sysevent set dhcp_server_current_pools "$p
+$v"
+	sysevent set dhcp_server_${v}_enabled TRUE
+	sysevent set dhcp_server_${v}_ipv4inst $v
+	sysevent set dhcp_server_${v}_startaddr $SAP_START
+	sysevent set dhcp_server_${v}_endaddr $SAP_END
+	sysevent set dhcp_server_${v}_subnet 255.255.255.0
+	sysevent set dhcp_server_${v}_leasetime $SAP_LEASE
+	sysevent set ipv4_${v}-ifname $b
+	sysevent set ipv4_${v}-status up
+	sysevent set dhcp_server-restart
+	# RDK firewall restart wipes iptables: a sysevent callback re-adds the accept after each restart
+	printf '#!/bin/sh\nexport PATH=/usr/sbin:/usr/bin:/sbin:/bin\niptables -C INPUT -i %s -j ACCEPT 2>/dev/null || iptables -I INPUT 1 -i %s -j ACCEPT\n' $b $b > $hook
+	chmod +x $hook
+	[ -s $RUN/sap.$v ] && sysevent rm_async $(cat $RUN/sap.$v) 2>/dev/null   # drop the callback of an earlier run: one callback per vlan
+	sysevent async firewall-status $hook > $RUN/sap.$v     # async id, needed by sap_down; the file also marks the vlan as SAP for stop_all
+	$hook
+	# bridged SAP <-> wired traffic must pass FORWARD too (bridge-nf-call-iptables, RDK FORWARD policy)
+	iptables -C FORWARD -i $b -o $b -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -i $b -o $b -j ACCEPT
+	echo 1 > /sys/kernel/debug/ecm/ecm_db/defunct_all 2>/dev/null
+	log "SAP: $b $g/24 <- $TRUNK.$v + $SAP_IF, DHCP $SAP_START-$SAP_END"
+}
+
+sap_down() {   # $1 vid (default $SAP_VID): undo sap_up
+	v=${1:-$SAP_VID}; b=br$v; hook=/nvram/br${v}_fw_hook.sh
+	iptables -D INPUT -i $b -j ACCEPT 2>/dev/null
+	iptables -D FORWARD -i $b -o $b -j ACCEPT 2>/dev/null
+	[ -s $RUN/sap.$v ] && sysevent rm_async $(cat $RUN/sap.$v) 2>/dev/null
+	rm -f $hook $RUN/sap.$v
+	sysevent set dhcp_server_${v}_enabled FALSE
+	sysevent set ipv4_${v}-status down
+	p="$(sysevent get dhcp_server_current_pools | grep -vx "$v")"
+	sysevent set dhcp_server_current_pools "$p"
+	sysevent set dhcp_server-restart
+	have_if $SAP_IF && brctl delif $b $SAP_IF 2>/dev/null
+	vlan_down $v
+	log "SAP: br$v removed"
+}
+
 fw_up() {   # $1 vid: open INPUT for DHCP + ICMP on br<vid> (the RDK default INPUT policy drops them); vid 0 needs nothing, RDK already allows brlan0
 	if [ "$1" != 0 ]; then
 		echo "$FW_IN" | while read proto rest; do
@@ -177,6 +235,7 @@ fw_down() {   # $1 vid: remove the INPUT accepts added by fw_up
 
 stop_all() {   # undo every vlan listed in $VLANS (routes, bridged rules, firewall, interfaces), then drop the state dir. Leaves wlan0 alone
 	for vid in $(awk '{print $1}' $VLANS 2>/dev/null); do
+		[ -e $RUN/sap.$vid ] && sap_down $vid
 		route_down $vid; l2_down $vid; fw_down $vid; vlan_down $vid
 	done
 	rm -rf $RUN
@@ -249,8 +308,8 @@ cmd=${1:-}; [ $# -gt 0 ] && shift
 case "$cmd" in
 pc|check) $cmd ;;
 dut|down) init_run; $cmd ;;
-vlan_up|vlan_down|route_up|route_down|l2_up|l2_down|fw_up|fw_down|status)
+vlan_up|vlan_down|route_up|route_down|l2_up|l2_down|fw_up|fw_down|sap_up|sap_down|status)
 	init_run; $cmd "$@" ;;
 stop) init_run; stop_all ;;
-*) echo "usage: $0 dut|pc|check|down | vlan_up|vlan_down|route_up|route_down|l2_up|l2_down|fw_up|fw_down|status|stop"; exit 1 ;;
+*) echo "usage: $0 dut|pc|check|down | vlan_up|vlan_down|route_up|route_down|l2_up|l2_down|fw_up|fw_down|sap_up|sap_down|status|stop"; exit 1 ;;
 esac
